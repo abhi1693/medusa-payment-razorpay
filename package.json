@@ -37,6 +37,11 @@
     "vitest": "4.1.12"
   },
   "exports": {
+    "./package.json": "./package.json",
+    "./providers/razorpay": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
