@@ -29,6 +29,12 @@ The declared framework peer versions are **2.22.2 and 2.22.4**. Native applicati
 
 ## Installation and configuration
 
+Install the prebuilt provider from npm.
+
+```sh
+npm install @abhi1693/medusa-payment-razorpay@0.0.4
+```
+
 For source installation, use a reviewed full commit SHA and commit your application's lockfile:
 
 ```sh
