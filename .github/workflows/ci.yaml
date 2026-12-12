@@ -40,7 +40,7 @@ jobs:
       - name: Load shared archive verifier
         if: matrix.check == 'package:check'
         id: release-tools
-        uses: abhi1693/actions/.github/actions/npm-release@428c8e48880754633e3b4e4f1c90c3fdc876effa # v1.1.2
+        uses: abhi1693/actions/.github/actions/npm-release@4f96f7f9f779f7d407e50c49e83bfd8a993487a5 # v1.2.0
       - name: Verify actual release archive
         if: matrix.check == 'package:check'
         env:
