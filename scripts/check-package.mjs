@@ -71,6 +71,11 @@ try {
   writeFileSync(path.join(consumer, "package.json"), '{"private":true}')
   const require = createRequire(path.join(consumer, "package.json"))
   const api = require("@abhi1693/medusa-payment-razorpay")
+  assert.equal(require(packed.name + "/package.json").version, packed.version)
+  assert.equal(
+    require(packed.name + "/providers/razorpay").default,
+    api.default
+  )
   for (const name of [
     "RazorpayProvider",
     "RazorpayGateway",
@@ -111,7 +116,8 @@ new RazorpayProvider({}, options); new RazorpayGateway(options);
   execFileSync(
     process.execPath,
     [
-      path.join(root, "node_modules/typescript/bin/tsc"),
+      path.join(root, "node_modules/@typescript/native/bin/tsc"),
+      "--ignoreConfig",
       "--noEmit",
       "--strict",
       "--skipLibCheck",
