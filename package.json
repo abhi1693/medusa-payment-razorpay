@@ -1,6 +1,6 @@
 {
   "name": "@abhi1693/medusa-payment-razorpay",
-  "version": "0.0.4",
+  "version": "0.1.0",
   "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -23,18 +23,25 @@
     "package:check": "npm run build && node scripts/check-package.mjs"
   },
   "peerDependencies": {
-    "@medusajs/framework": "2.22.2 || 2.22.4"
+    "@medusajs/framework": "^2.25.4"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@medusajs/framework": "2.22.4",
-    "@types/node": "^24.0.0",
-    "eslint": "10.14.0",
-    "globals": "17.14.0",
-    "prettier": "3.9.10",
-    "typescript": "^5.9.0",
-    "typescript-eslint": "8.72.1",
-    "vitest": "4.1.12"
+    "@medusajs/framework": "2.25.5",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "prettier": "3.10.3",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2",
+    "@typescript/native": "npm:typescript@7.1.2"
+  },
+  "overrides": {
+    "@rushstack/node-core-library": {
+      "ajv": "8.21.0",
+      "semver": "7.8.6"
+    }
   },
   "exports": {
     "./package.json": "./package.json",

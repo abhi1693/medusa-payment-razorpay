@@ -116,7 +116,8 @@ new RazorpayProvider({}, options); new RazorpayGateway(options);
   execFileSync(
     process.execPath,
     [
-      path.join(root, "node_modules/typescript/bin/tsc"),
+      path.join(root, "node_modules/@typescript/native/bin/tsc"),
+      "--ignoreConfig",
       "--noEmit",
       "--strict",
       "--skipLibCheck",
