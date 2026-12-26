@@ -75,7 +75,8 @@ export default async function lifecycle({ container }: ExecArgs) {
           "Configured provider refund must hold its coordination lock"
         )
       }
-      const key = init.headers["X-Refund-Idempotency"]
+      const key = new Headers(init.headers).get("X-Refund-Idempotency")
+      assert.ok(key)
       assert.match(key, /^[a-f0-9]{64}$/)
       if (!refunds.has(key)) {
         refunds.set(key, {
@@ -167,6 +168,7 @@ export default async function lifecycle({ container }: ExecArgs) {
     const native = await service.authorizePaymentSession(session.id, {})
     assert.ok(native)
     nativePaymentId = native.id
+    assert.ok(native.data)
     assert.equal(native.data.payment_id, payment.id)
     const replay = await service.authorizePaymentSession(session.id, {})
     assert.equal(replay!.id, native.id)
@@ -176,6 +178,7 @@ export default async function lifecycle({ container }: ExecArgs) {
     let saved = await service.retrievePayment(native.id, {
       relations: ["captures", "refunds"],
     })
+    assert.ok(saved.captures)
     assert.equal(saved.captures.length, 1)
     assert.equal(capturePosts, 0)
     await refundPaymentWorkflow(container).run({
@@ -239,6 +242,7 @@ export default async function lifecycle({ container }: ExecArgs) {
     saved = await service.retrievePayment(native.id, {
       relations: ["captures", "refunds"],
     })
+    assert.ok(saved.refunds)
     assert.equal(saved.refunds.length, 2)
     await assert.rejects(
       service.refundPayment({
@@ -296,6 +300,7 @@ export default async function lifecycle({ container }: ExecArgs) {
     })
     assert.equal(payment.amount_refunded, 12345)
     saved = await service.retrievePayment(native.id, { relations: ["refunds"] })
+    assert.ok(saved.refunds)
     assert.equal(saved.refunds.length, 4)
     const postsAtCap = refundPosts
     await assert.rejects(

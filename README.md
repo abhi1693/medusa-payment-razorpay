@@ -25,14 +25,14 @@ A Razorpay payment provider for Medusa v2, with verified checkout results, autom
 | Payment webhooks      | Signed `payment.authorized` and `payment.captured` events re-fetch gateway state; native processing proceeds only after capture.                                                                                                                                                                       |
 | Refund observation    | Signed refund events trigger authenticated current-state checks through optional application wiring. The optional importer records verified processed Dashboard and deferred native refunds in native accounting without sending funds again. Pending/failed refunds do not create accounting entries. |
 
-The declared framework peer range is **^2.25.4**. Native application validation targets Medusa 2.22.2; package development uses 2.25.4. This repository provides a payment module provider and server helpers. Checkout UI, customer authorization, terms acceptance, order-completion policy and infrastructure belong to the consuming application.
+The declared framework peer range is **^2.25.4**. The provider was tested on Medusa 2.25.5 with PostgreSQL and a simulated gateway. Keep 0.0.4 on hosts older than 2.25.4. This repository provides a payment module provider and server helpers. Checkout UI, customer authorization, terms acceptance, order-completion policy and infrastructure belong to the consuming application.
 
 ## Installation and configuration
 
 Install the prebuilt provider from npm.
 
 ```sh
-npm install @abhi1693/medusa-payment-razorpay@0.0.4
+npm install @abhi1693/medusa-payment-razorpay@0.1.0
 ```
 
 For source installation, use a reviewed full commit SHA and commit your application's lockfile:
