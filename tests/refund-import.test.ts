@@ -906,3 +906,283 @@ it("automatic replay after committed credit adds no further financial records", 
   expect(order.transactions).toHaveLength(1)
   expect(order.credit_lines).toHaveLength(1)
 })
+
+describe("refund import guards", () => {
+  const writes = [
+    "addOrderTransactions",
+    "createOrderChange",
+    "addOrderAction",
+    "confirmOrderChange",
+    "updateOrderChanges",
+    "updateOrders",
+  ]
+  let written: string[]
+  beforeEach(() => {
+    written = []
+    for (const name of writes) {
+      const original = orders[name]
+      orders[name] = async (input: any) => {
+        written.push(name)
+        return original(input)
+      }
+    }
+  })
+  // Change what one gateway path returns after the listing was reconciled.
+  const respond = (path: string, change: Record<string, unknown>) => {
+    const original = globalThis.fetch
+    vi.stubGlobal("fetch", async (url: string, init: any) => {
+      const response = await original(url, init)
+      return url.endsWith(path)
+        ? new Response(
+            JSON.stringify({ ...(await response.json()), ...change })
+          )
+        : response
+    })
+  }
+  const stored = (row: object = {}, intent: object = {}) => {
+    const refund = {
+      id: "refund_import",
+      amount: 10,
+      status: "succeeded",
+      idempotency_key: "razorpay-observed:rfnd_external",
+      metadata: {
+        razorpay_import: {
+          gateway_refund_id: "rfnd_external",
+          gateway_payment_id: "pay_gateway",
+          order_id: "order_native",
+          amount_paise: 1000,
+          credit_paise: 1000,
+          ...intent,
+        },
+      },
+      ...row,
+    }
+    native.refunds.push(refund)
+    order.transactions.push({
+      reference: "refund",
+      reference_id: refund.id,
+      amount: -10,
+    })
+    return refund
+  }
+  const credit = (amount = 10) => ({
+    reference: "razorpay_refund",
+    reference_id: "refund_import",
+    action: "CREDIT_LINE_ADD",
+    amount,
+  })
+  const change = (values: object = {}) => ({
+    id: "ordch_import",
+    version: 2,
+    status: "pending",
+    metadata: { razorpay_refund_import: "refund_import" },
+    actions: [],
+    ...values,
+  })
+  const prior = (key: string, notes?: object) => {
+    refunds.push({ ...refunds[0], id: "rfnd_prior", amount: 500, notes })
+    gateway.amount_refunded = 1500
+    native.refunds.push({
+      id: "refund_prior",
+      amount: 5,
+      status: "succeeded",
+      idempotency_key: key,
+    })
+  }
+  const operation = (key: string) =>
+    createHash("sha256")
+      .update("order_gateway:" + key)
+      .digest("hex")
+
+  it.each<[string, () => void]>([
+    [
+      "Refund payment identity mismatch",
+      () => {
+        gateway.order_id = "bad"
+      },
+    ],
+    [
+      "Native payment association not yet available",
+      () => {
+        payments.listPaymentSessions = async () => [{ id: "payses_native" }]
+      },
+    ],
+    [
+      "Incomplete captured payment reconciliation",
+      () => {
+        native.captures = [{ amount: 20 }]
+      },
+    ],
+    [
+      "Refund identity, currency, amount or status mismatch",
+      () => respond("refunds/rfnd_external", { currency: "USD" }),
+    ],
+    [
+      "Gateway refund changed during import",
+      () => respond("refunds/rfnd_external", { status: "pending" }),
+    ],
+    [
+      "Gateway refund detail changed during import",
+      () => {
+        prior("prior_key")
+        respond("refunds/rfnd_prior", { amount: 400 })
+      },
+    ],
+    [
+      "Native refund attempt review limit exceeded",
+      () => payments.listRefunds.mockResolvedValue(Array(501).fill({})),
+    ],
+    [
+      "Native refund attempt is not safely recoverable",
+      () => {
+        refunds[0].notes = {
+          medusa_refund_key: operation("native_key"),
+          medusa_payment_session_id: "payses_native",
+        }
+        // Failed, but Medusa has not released the reservation.
+        native.failed_attempts = [
+          {
+            id: "refund_failed",
+            amount: 10,
+            status: "failed",
+            idempotency_key: "native_key",
+          },
+        ]
+      },
+    ],
+    [
+      "Imported native refund association mismatch",
+      () => prior("razorpay-observed:rfnd_unknown"),
+    ],
+    [
+      "Native gateway refund association mismatch",
+      () =>
+        prior("prior_key", {
+          medusa_refund_key: operation("prior_key"),
+          medusa_payment_session_id: "payses_other",
+        }),
+    ],
+    [
+      "Native refund order transaction not yet available",
+      () => prior("razorpay-observed:rfnd_prior"),
+    ],
+    [
+      "Order cannot accept refund import",
+      () => {
+        order.currency_code = "usd"
+      },
+    ],
+    [
+      "Invalid persisted import accounting intent",
+      () => {
+        stored({}, { credit_paise: 1001 })
+      },
+    ],
+    [
+      "Native refund import intent mismatch",
+      () => {
+        stored({}, { original_native_refund_id: "refund_other" })
+      },
+    ],
+    [
+      "Native refund import has not completed",
+      () => {
+        stored({ status: "unknown" })
+      },
+    ],
+    [
+      "Refund credit mismatch",
+      () => {
+        stored()
+        order.credit_lines.push(credit(9))
+      },
+    ],
+    [
+      "Duplicate refund accounting changes",
+      () => {
+        stored()
+        order.changes = [change(), change({ id: "ordch_two" })]
+      },
+    ],
+    [
+      "Refund credit change requires review",
+      () => {
+        stored()
+        order.changes = [change({ status: "canceled" })]
+      },
+    ],
+    [
+      "Refund credit action mismatch",
+      () => {
+        stored()
+        order.changes = [change({ actions: [credit(9)] })]
+      },
+    ],
+    [
+      "Order change review limit exceeded",
+      () => {
+        stored()
+        order.changes = Array(501).fill({})
+      },
+    ],
+    [
+      "Unique refund notification checkpoint required",
+      () => {
+        stored()
+        order.credit_lines.push(credit())
+      },
+    ],
+  ])("stops without a write: %s", async (message, arrange) => {
+    arrange()
+    await expect(importRazorpayRefund(scope, event, options)).rejects.toThrow(
+      message
+    )
+    expect(payments.refundPayment).not.toHaveBeenCalled()
+    expect(written).toEqual([])
+    expect(emitted).toEqual([])
+    expect(posts).toBe(0)
+  })
+
+  it.each([
+    [
+      "Unique native order association required",
+      "order_payment_collection",
+      [],
+    ],
+    ["Current native order projection required", "order", [{ id: "other" }]],
+  ])("stops without a write: %s", async (message, entity, data) => {
+    const resolve = scope.resolve
+    scope.resolve = (key: string) => {
+      const service = resolve(key)
+      return service.graph
+        ? {
+            graph: async (input: any) =>
+              input.entity === entity ? { data } : service.graph(input),
+          }
+        : service
+    }
+    await expect(importRazorpayRefund(scope, event, options)).rejects.toThrow(
+      message
+    )
+    expect(payments.refundPayment).not.toHaveBeenCalled()
+    expect(written).toEqual([])
+  })
+
+  it("leaves an unfinished import to controlled recovery", async () => {
+    stored({ status: "pending" })
+    await expect(automaticImport(scope, event, options)).rejects.toThrow(
+      OperatorRefundRecoveryRequiredError
+    )
+    expect(payments.refundPayment).not.toHaveBeenCalled()
+    expect(written).toEqual([])
+  })
+
+  it("does no order accounting when the native refund did not succeed", async () => {
+    payments.refundPayment.mockResolvedValue(undefined)
+    await expect(importRazorpayRefund(scope, event, options)).rejects.toThrow(
+      "Native refund import has not completed"
+    )
+    expect(written).toEqual([])
+    expect(emitted).toEqual([])
+  })
+})
